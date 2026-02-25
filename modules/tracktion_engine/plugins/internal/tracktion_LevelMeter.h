@@ -8,6 +8,10 @@
     Tracktion Engine uses a GPL/commercial licence - see LICENCE.md for details.
 */
 
+#include <cstdint>
+#include <memory>
+#include <vector>
+
 namespace tracktion { inline namespace engine
 {
 
@@ -44,10 +48,14 @@ public:
 
     //==============================================================================
     LevelMeasurer measurer;
+    bool getRealtimeSpectrumSnapshot (double& sampleRate, int& fftSize, int64_t& timestampMs,
+                                      std::vector<float>& freqsHz, std::vector<float>& postDb);
 
     juce::CachedValue<bool> showMidiActivity;
 
 private:
+    struct RealtimeSpectrumCapture;
+    std::unique_ptr<RealtimeSpectrumCapture> realtimeSpectrumCapture;
     int controllerTrack = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LevelMeterPlugin)

@@ -32,6 +32,8 @@ struct DelayBufferBase
     {
         buffers[0].fillWith (0);
         buffers[1].fillWith (0);
+        toneLowpassState[0] = 0.0f;
+        toneLowpassState[1] = 0.0f;
     }
 
     void releaseBuffer()
@@ -40,10 +42,13 @@ struct DelayBufferBase
         bufferPos = 0;
         buffers[0].setSize (0);
         buffers[1].setSize (0);
+        toneLowpassState[0] = 0.0f;
+        toneLowpassState[1] = 0.0f;
     }
 
     int bufferPos = 0, bufferSamples = 0;
     juce::MemoryBlock buffers[2];
+    float toneLowpassState[2] = { 0.0f, 0.0f };
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DelayBufferBase)
@@ -73,10 +78,10 @@ public:
 
     void restorePluginStateFromValueTree (const juce::ValueTree&) override;
 
-    juce::CachedValue<float> feedbackValue, mixValue;
+    juce::CachedValue<float> feedbackValue, mixValue, toneValue;
     juce::CachedValue<int> lengthMs;
 
-    AutomatableParameter::Ptr feedbackDb, mixProportion;
+    AutomatableParameter::Ptr feedbackDb, mixProportion, toneAmount;
 
     static float getMinDelayFeedbackDb() noexcept       { return -30.0f; }
 

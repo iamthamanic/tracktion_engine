@@ -21,14 +21,20 @@ DelayPlugin::DelayPlugin (PluginCreationInfo info) : Plugin (info)
                               [] (float value)              { return juce::String (juce::roundToInt (value * 100.0f)) + "% wet"; },
                               [] (const juce::String& s)    { return s.getFloatValue() / 100.0f; });
 
+    toneAmount     = addParam ("tone", TRANS("Tone"), { 0.0f, 1.0f },
+                               [] (float value)              { return juce::String (juce::roundToInt (value * 100.0f)) + "%"; },
+                               [] (const juce::String& s)    { return s.getFloatValue() / 100.0f; });
+
     auto um = getUndoManager();
 
     feedbackValue.referTo (state, IDs::feedback, um, -6.0f);
     mixValue.referTo (state, IDs::mix, um, 0.3f);
+    toneValue.referTo (state, juce::Identifier ("thestuuDelayTone"), um, 0.5f);
     lengthMs.referTo (state, IDs::length, um, 150);
 
     feedbackDb->attachToCurrentValue (feedbackValue);
     mixProportion->attachToCurrentValue (mixValue);
+    toneAmount->attachToCurrentValue (toneValue);
 }
 
 DelayPlugin::~DelayPlugin()
@@ -37,6 +43,7 @@ DelayPlugin::~DelayPlugin()
 
     feedbackDb->detachFromCurrentValue();
     mixProportion->detachFromCurrentValue();
+    toneAmount->detachFromCurrentValue();
 }
 
 const char* DelayPlugin::xmlTypeName = "delay";
@@ -67,6 +74,7 @@ void DelayPlugin::applyToBuffer (const PluginRenderContext& fc)
 
     const float feedbackGain = feedbackDb->getCurrentValue() > getMinDelayFeedbackDb()
                                   ? dbToGain (feedbackDb->getCurrentValue()) : 0.0f;
+    const float tone = juce::jlimit (0.0f, 1.0f, toneAmount->getCurrentValue());
 
     const AudioFadeCurve::CrossfadeLevels wetDry (mixProportion->getCurrentValue());
 
@@ -87,8 +95,29 @@ void DelayPlugin::applyToBuffer (const PluginRenderContext& fc)
             float* const b = buf + ((i + offset) % lengthInSamples);
 
             float in = d[i];
-            d[i] = wetDry.gain2 * in + wetDry.gain1 * *b;
-            in += *b * feedbackGain;
+            const float delayed = *b;
+            d[i] = wetDry.gain2 * in + wetDry.gain1 * delayed;
+
+            float feedbackSample = delayed * feedbackGain;
+            auto& lowpassState = delayBuffer.toneLowpassState[chan];
+            const float alpha = juce::jlimit (0.04f, 0.90f, 0.08f + (tone * 0.72f));
+            lowpassState += (feedbackSample - lowpassState) * alpha;
+            const float low = lowpassState;
+            const float high = feedbackSample - low;
+
+            float shapedFeedback = feedbackSample;
+            if (tone < 0.5f)
+            {
+                shapedFeedback = juce::jmap (tone * 2.0f, low, feedbackSample);
+            }
+            else if (tone > 0.5f)
+            {
+                const float brightMix = (tone - 0.5f) * 2.0f;
+                const float brightTarget = juce::jlimit (-1.25f, 1.25f, feedbackSample + high * 0.8f);
+                shapedFeedback = juce::jmap (brightMix, feedbackSample, brightTarget);
+            }
+
+            in += shapedFeedback;
             JUCE_UNDENORMALISE (in);
             *b = in;
         }
@@ -101,7 +130,7 @@ void DelayPlugin::applyToBuffer (const PluginRenderContext& fc)
 
 void DelayPlugin::restorePluginStateFromValueTree (const juce::ValueTree& v)
 {
-    copyPropertiesToCachedValues (v, feedbackValue, mixValue, lengthMs);
+    copyPropertiesToCachedValues (v, feedbackValue, mixValue, toneValue, lengthMs);
 
     for (auto p : getAutomatableParameters())
         p->updateFromAttachedValue();

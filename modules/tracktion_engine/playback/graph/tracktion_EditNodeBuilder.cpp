@@ -14,6 +14,7 @@
 // - Only works with WaveAudioClips which have setUsesProxy (false) on them
 #define USE_DYNAMIC_OFFSET_CONTAINER_CLIP 1
 
+#include <cstdio>
 
 namespace tracktion { inline namespace engine
 {
@@ -1594,10 +1595,16 @@ std::unique_ptr<tracktion::graph::Node> createNodeForTrack (Track& track, const 
     if (auto t = dynamic_cast<AudioTrack*> (&track))
     {
         if (! t->isProcessing (true))
+        {
+            std::fprintf (stderr, "[tracktion] createNodeForTrack skip %s: isProcessing(false)\n", t->getName().toRawUTF8());
             return {};
+        }
 
         if (! t->createsOutput())
+        {
+            std::fprintf (stderr, "[tracktion] createNodeForTrack skip %s: createsOutput(false)\n", t->getName().toRawUTF8());
             return {};
+        }
 
         if (t->isPartOfSubmix() && ! shouldRenderTrackInSubmix (*t, params))
             return {};
@@ -1605,6 +1612,7 @@ std::unique_ptr<tracktion::graph::Node> createNodeForTrack (Track& track, const 
         if (! params.forRendering && t->isFrozen (Track::groupFreeze))
             return {};
 
+        std::fprintf (stderr, "[tracktion] createNodeForTrack OK: %s\n", t->getName().toRawUTF8());
         return createNodeForAudioTrack (*t, params);
     }
 
@@ -1908,6 +1916,7 @@ std::unique_ptr<tracktion::graph::Node> createNodeForEdit (EditPlaybackContext& 
         auto device = deviceAndTrackNode.first;
         jassert (device != nullptr);
         auto tracksVector = std::move (deviceAndTrackNode.second);
+        std::fprintf (stderr, "[tracktion] device %s track nodes: %zu\n", device->getName().toRawUTF8(), tracksVector.size());
 
         auto sumNode = std::make_unique<SummingNode> (std::move (tracksVector));
         sumNode->setDoubleProcessingPrecision (edit.engine.getPropertyStorage().getProperty (SettingID::use64Bit, false));
